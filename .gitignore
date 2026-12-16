@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+/.runtime/
 .env
 .env.*
 !.env.example
@@ -14,5 +15,10 @@ __pycache__/
 *.p12
 checkpoints/
 quake-input/
+/evidence/Demo.mp4
+/evidence/earthquake-alert-router-demo.mp4
+/Demo.mp4
 .idea/
 .vscode/
+Thumbs.db
+.DS_Store

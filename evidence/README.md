@@ -2,6 +2,8 @@
 
 The captures are from project tests on 3 and 7 December 2026. The [demo checklist](../docs/DEMO.md) gives the steps to reproduce them.
 
+If you have a local copy of the full demo, you can keep it at `evidence/earthquake-alert-router-demo.mp4`. Git ignores this file.
+
 ## Source and NiFi
 
 | Screenshot | What it shows |
@@ -34,5 +36,3 @@ The captures are from project tests on 3 and 7 December 2026. The [demo checklis
 | [NiFi stopped](screenshots/16-nifi-stop-evidence.jpg) | NiFi acknowledged a stop at 21:52 EET, and the browser could not communicate with the service. |
 | [Direct Kafka producer](screenshots/17-direct-kafka-producer-test.jpg) | A manually supplied synthetic event with magnitude 5.2 and depth 25 km was sent directly to Kafka. |
 | [Spark output](screenshots/18-direct-kafka-spark-output.jpg) | A HIGH row with count 1 and average depth 25 km appears in the 19:55–20:00 UTC window, consistent with the direct test event. |
-
-The recording is pending. For the new recorded run, use the real saved USGS sample and a fresh Kafka topic. A combined NiFi and Spark restart using the submitted script can be recorded separately.

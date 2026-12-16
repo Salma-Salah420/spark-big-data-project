@@ -4,13 +4,13 @@ The main recording uses the saved USGS hour feed. It follows the same NiFi proce
 
 ## Prepare the recording
 
-1. Start the existing Kafka broker. In its Ubuntu/WSL installation directory, create a fresh topic for the recording. Use a new suffix if `quake-demo-01` already contains messages.
+1. Start Kafka using the [setup and run guide](RUNBOOK.md). In a second Linux or Ubuntu/WSL shell with `KAFKA_HOME` set, create a fresh topic for the recording. Use a new suffix if `quake-demo-01` already contains messages.
 
    ```bash
-   bin/kafka-topics.sh --create --if-not-exists --topic quake-demo-01 \
+   "$KAFKA_HOME/bin/kafka-topics.sh" --create --if-not-exists --topic quake-demo-01 \
      --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
 
-   bin/kafka-topics.sh --describe --topic quake-demo-01 --bootstrap-server localhost:9092
+   "$KAFKA_HOME/bin/kafka-topics.sh" --describe --topic quake-demo-01 --bootstrap-server localhost:9092
    ```
 
 2. Import the NiFi template into a separate process group named **EAR Offline Demo**. Leave **InvokeHTTP** stopped. To keep the demo independent of old event IDs, create a **DistributedMapCacheServer** in the demo group with a free port such as **4558** and leave **Persistence Directory** blank. Set the demo group's imported cache client to **localhost:4558** and enable the server and client. **DetectDuplicate** uses that client.
@@ -25,7 +25,7 @@ The main recording uses the saved USGS hour feed. It follows the same NiFi proce
 4. Start the downstream processors from **SplitJson** through **PublishKafka_2_6**. Open a separate Kafka consumer terminal, then use **Run Once** on **GetFile** during the recording. The consumer exits after seven messages.
 
    ```bash
-   bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+   "$KAFKA_HOME/bin/kafka-console-consumer.sh" --bootstrap-server localhost:9092 \
      --topic quake-demo-01 --from-beginning --max-messages 7 --property print.key=true
    ```
 
@@ -77,13 +77,13 @@ The submission includes an index of the existing test captures.
 
 ## Optional direct Kafka replay with real USGS data
 
-Run from the Kafka installation directory in Ubuntu/WSL. Substitute the WSL path to the extracted repository. In the Spark command above, use `--topic quake-direct-demo --checkpoint checkpoints/quake-direct-demo`.
+From the clone root in Linux or Ubuntu/WSL, with `KAFKA_HOME` set, run the following commands. In the Spark command above, use `--topic quake-direct-demo --checkpoint checkpoints/quake-direct-demo`. For a fresh replay, use a new topic and checkpoint.
 
 ```bash
-bin/kafka-topics.sh --create --if-not-exists --topic quake-direct-demo \
+"$KAFKA_HOME/bin/kafka-topics.sh" --create --if-not-exists --topic quake-direct-demo \
   --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
 
 set -o pipefail
-python3 /path/to/repo/spark/replay_feed.py /path/to/repo/data/usgs-all-hour.geojson |
-  bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic quake-direct-demo
+python3 spark/replay_feed.py data/usgs-all-hour.geojson |
+  "$KAFKA_HOME/bin/kafka-console-producer.sh" --bootstrap-server localhost:9092 --topic quake-direct-demo
 ```

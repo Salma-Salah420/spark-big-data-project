@@ -528,7 +528,7 @@
                 <properties>
                     <entry>
                         <key>Input Directory</key>
-                        <value>.\quake-input</value>
+                        <value>./quake-input</value>
                     </entry>
                     <entry>
                         <key>File Filter</key>
