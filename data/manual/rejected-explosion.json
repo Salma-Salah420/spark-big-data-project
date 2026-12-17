@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"manual-demo-003","properties":{"mag":3.1,"place":"Manual demo, quarry near Suez, Egypt","time":"__NOW__","type":"explosion"},"geometry":{"type":"Point","coordinates":[32.5,29.97,0.0]}}]}

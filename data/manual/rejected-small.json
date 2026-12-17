@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"manual-demo-002","properties":{"mag":1.8,"place":"Manual demo, 12 km S of Cairo, Egypt","time":"__NOW__","type":"earthquake"},"geometry":{"type":"Point","coordinates":[31.24,29.95,8.0]}}]}

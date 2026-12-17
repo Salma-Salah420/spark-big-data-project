@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"manual-demo-001","properties":{"mag":5.2,"place":"Manual demo, 40 km N of Aswan, Egypt","time":"__NOW__","type":"earthquake"},"geometry":{"type":"Point","coordinates":[32.9,24.45,25.0]}}]}
