@@ -1,0 +1,9 @@
+[WATCHING] manual-kafka -> quake-precheck on localhost:9092
+[FILE DETECTED] manual-kafka\precheck-01.jsonl
+[SENT] {"id":"manual-kafka-001","mag":4.8,"place":"Manual Kafka demo, 30 km E of Hurghada, Egypt","time":1797454807484,"depth":12.0,"level":"ALERT"}
+[INFO] 1 sent, 0 rejected to topic quake-precheck
+
+[FILE DETECTED] manual-kafka\precheck-bad.jsonl
+[REJECTED] line 1: mag must be a number
+[INFO] 0 sent, 1 rejected to topic quake-precheck
+

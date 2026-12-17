@@ -1,0 +1,8 @@
+# quake-ui-test: offsets 0-2 were sent with an empty value (wrong API field), offsets 3-5 by the Kafka UI API, offset 6 typed in the Produce Message form. Key, then value.
+ui-test-001	null
+ui-test-002	null
+ui-test-003	null
+ui-test-001	{"id":"ui-test-001","mag":5.4,"place":"Kafka UI test, 30 km E of Cairo, Egypt","time":1797516896825,"depth":12.0,"level":"ALERT"}
+ui-test-002	{"id":"ui-test-002","mag":3.1,"place":"Kafka UI test, Alaska","time":1797516896825,"depth":40.0,"level":"NORMAL"}
+ui-test-003	{"id":"ui-test-003","mag":"big","place":"bad mag","time":1797516896825,"depth":5,"level":"ALERT"}
+ui-test-004	{"id":"ui-test-004","mag":4.8,"place":"Typed in Kafka UI, Egypt","time":1797516947546,"depth":18.0,"level":"ALERT"}

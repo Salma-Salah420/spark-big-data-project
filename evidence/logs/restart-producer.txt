@@ -1,0 +1,5 @@
+[WATCHING] manual-kafka -> quake-events on localhost:9092
+[FILE DETECTED] manual-kafka\nifi-down-02.jsonl
+[SENT] {"id":"nifi-down-002","mag":4.9,"place":"Manual Kafka demo, 30 km E of Hurghada, Egypt","time":1797459119290,"depth":12.0,"level":"ALERT"}
+[INFO] 1 sent, 0 rejected to topic quake-events
+
