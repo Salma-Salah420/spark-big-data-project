@@ -22,3 +22,15 @@ quake-input/
 .vscode/
 Thumbs.db
 .DS_Store
+# Local run data: NiFi output, USGS captures, manual drop folders, recordings
+/output/
+/captures/
+/manual-input/
+/manual-kafka/
+*.mp4
+*.m4a
+*.wav
+# Kafka UI jar (download from the kafbat/kafka-ui release, see tools/kafka-ui/start-kafka-ui.sh)
+/tools/kafka-ui/*.jar
+
+
