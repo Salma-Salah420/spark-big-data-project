@@ -1,89 +1,110 @@
 # Demonstration and test checklist
 
-The main recording uses the saved USGS hour feed. It follows the same NiFi processing path as the live feed and gives a fixed result to compare. For installation details, use the [setup and run guide](RUNBOOK.md).
+Every test uses the saved day file unless it says otherwise, because its result is known in advance. For installation, NiFi variables and the clean slate, use the [setup and run guide](RUNBOOK.md). Commands for Kafka run in Linux or Ubuntu/WSL with `KAFKA_HOME` set; commands for Spark and file copies run in PowerShell from the clone root.
 
-## Prepare the recording
+## Expected numbers
 
-1. Start Kafka using the [setup and run guide](RUNBOOK.md). In a second Linux or Ubuntu/WSL shell with `KAFKA_HOME` set, create a fresh topic for the recording. Use a new suffix if `quake-demo-01` already contains messages.
+| Step | Day file `usgs-all-day.geojson` | Hour file `usgs-all-hour.geojson` |
+| --- | ---: | ---: |
+| Source: features in the file | 277 | 7 |
+| `Filter Earthquakes`: dropped (not earthquake) | 1 explosion | 0 |
+| `RouteOnAttribute`: `unmatched` (below 2.5) | 197 | 6 |
+| `RouteOnAttribute`: `alert` / `normal` | 24 / 55 | 0 / 1 |
+| Kafka messages and lines in the events file | 79 | 1 |
+| Spark: sum of `earths` / sum of `alerts` | 79 / 24 | 1 / 0 |
+| Spark: `earths` per class | light 16, minor 32, moderate 19, strong 12 | light 1 |
 
-   ```bash
-   "$KAFKA_HOME/bin/kafka-topics.sh" --create --if-not-exists --topic quake-demo-01 \
-     --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
+Kept + dropped = in: 79 + 198 = 277. Rows and messages differ (the day file gives 71 Spark rows); the sum of `earths` must equal the messages. Check the counts yourself with:
 
-   "$KAFKA_HOME/bin/kafka-topics.sh" --describe --topic quake-demo-01 --bootstrap-server localhost:9092
-   ```
+```bash
+python3 spark/replay_feed.py data/usgs-all-day.geojson | wc -l
+```
 
-2. Import the NiFi template into a separate process group named **EAR Offline Demo**. Leave **InvokeHTTP** stopped. To keep the demo independent of old event IDs, create a **DistributedMapCacheServer** in the demo group with a free port such as **4558** and leave **Persistence Directory** blank. Set the demo group's imported cache client to **localhost:4558** and enable the server and client. **DetectDuplicate** uses that client.
-3. In the stopped **PublishKafka_2_6** processor, set **Topic Name** to `quake-demo-01`. Set **GetFile → Input Directory** to the absolute folder path printed by the following PowerShell commands from the repository root. Set **Keep Source File** to **false** in this demo group so GetFile consumes only the copy. The original GeoJSON stays in `data/`.
+## Demo run (about 5 minutes)
 
-   ```powershell
-   $demoInput = (New-Item -ItemType Directory -Path 'quake-input/demo-01' -Force).FullName
-   Copy-Item -LiteralPath 'data/usgs-all-hour.geojson' -Destination $demoInput
-   $demoInput
-   ```
-
-4. Start the downstream processors from **SplitJson** through **PublishKafka_2_6**. Open a separate Kafka consumer terminal, then use **Run Once** on **GetFile** during the recording. The consumer exits after seven messages.
+1. Clean slate (RUNBOOK §4): fresh `quake-events` topic and no `checkpoints/quake-events`. In NiFi, empty the cache by disabling and enabling the cache server, or restart NiFi.
+2. Terminal A, Kafka consumer:
 
    ```bash
    "$KAFKA_HOME/bin/kafka-console-consumer.sh" --bootstrap-server localhost:9092 \
-     --topic quake-demo-01 --from-beginning --max-messages 7 --property print.key=true
+     --topic quake-events --from-beginning --property print.key=true
    ```
 
-5. Once the seven messages have arrived in the test topic, start Spark in Windows from the repository root. On a new checkpoint it reads the retained records from the earliest offsets. For a fresh rehearsal, use a new topic and checkpoint.
+3. Terminal B, Spark (RUNBOOK §3) with `--checkpoint checkpoints/quake-events --offsets earliest`.
+4. Offline input: copy the day file into the NiFi input folder. **GetFile** picks it up within 10 seconds.
 
    ```powershell
-   $env:PYSPARK_PYTHON = py -3.10 -c "import sys; print(sys.executable)"
-   spark-submit --master "local[*]" `
-     --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.2.4 `
-     spark/quake_stream.py --bootstrap localhost:9092 --topic quake-demo-01 `
-     --checkpoint checkpoints/quake-demo-01
+   Copy-Item data/usgs-all-day.geojson quake-input/
    ```
+
+5. Show on the canvas: 277 into `Filter Earthquakes`, 79 through `RouteOnAttribute` (24 `alert`, 55 `normal`), and provenance on `unmatched` (drop) for a small event. Show Terminal A printing 79 JSON lines, open the newest `output/events/quake-events-*.jsonl` in a text editor (79 lines, same format as Terminal A), and show the Spark table in Terminal B.
+6. Manual input (next section), then the live source: start **InvokeHTTP**, show the Response queue and the new file in `captures/`.
+
+## Manual input
+
+**Through NiFi** (the normal path). Copy an example from `data/manual/` into `manual-input/`. **Manual Input** reads it, **Stamp Manual Time** sets the time to now, and it follows the same filters as the live feed.
+
+```powershell
+Copy-Item data/manual/valid-alert.json manual-input/
+Copy-Item data/manual/rejected-small.json manual-input/
+Copy-Item data/manual/rejected-explosion.json manual-input/
+```
+
+Expected: `manual-demo-001` appears in Terminal A with `"level":"ALERT"`, in a new events file, and as a `5-5.9 strong` row in the current Spark window. `manual-demo-002` ends at `RouteOnAttribute` → `unmatched`; `manual-demo-003` ends at `Filter Earthquakes` → `unmatched`. Show both in provenance. To write your own, copy `valid-alert.json`, change `id`, `mag`, `place` and the depth (third coordinate).
+
+**Directly to Kafka** (when NiFi is stopped). Install `pip install -r tools/requirements.txt` once, then run the watcher and drop a file with one six-field JSON event per line into `manual-kafka/`:
+
+```powershell
+python tools/manual_producer.py --topic quake-events
+# in a second window
+Copy-Item data/manual/kafka-direct-event.jsonl manual-kafka/event-01.jsonl
+```
+
+The watcher prints `[SENT]` for valid lines and `[REJECTED]` with a reason for invalid ones (bad JSON, missing field, level other than ALERT/NORMAL, a text value for mag/time/depth). It does not apply the magnitude rules, because NiFi is the filter; type `level` consistently with `mag`. Use a new file name each time: the watcher reacts to newly created files.
+
+**Typed in Kafka UI** (straight to Kafka). Start Kafka UI (RUNBOOK, "Kafka UI"), open http://localhost:8080 → **Topics** → `quake-events` → **Produce Message**, put the id as Key and one six-field JSON line with the current epoch milliseconds as Value. The event appears in Terminal A and in the next Spark batch. Tested on 17 December 2026 with a test topic: the typed `ui-test-004` (M 4.8, ALERT) appeared in the consumer and as a `4-4.9 moderate` row with 1 alert in Spark; a message with a text `mag` reached Kafka but Spark ignored it. Logs: [topic](../evidence/logs/kafka-ui-topic.txt), [Spark](../evidence/logs/kafka-ui-spark-all.txt).
+
+## Spark filters
+
+Run a second Spark query with filters next to the normal one, each with its own checkpoint (RUNBOOK §3, "Filters"). Examples on the day file:
+
+| Command options | Sum of `earths` / `alerts` |
+| --- | --- |
+| (none) | 79 / 24 |
+| `--level ALERT` | 24 / 24 |
+| `--place Alaska` | 53 / 7 |
+| `--min-mag 4 --min-depth 50` | 11 / 10 |
+
+With `--level ALERT --place egypt`, the Kafka UI test above kept only the two Egyptian ALERT events and left out the Alaska NORMAL event ([log](../evidence/logs/kafka-ui-spark-filtered.txt)).
+
+## Tests
+
+| Test | Procedure | Pass when | Evidence to capture |
+| --- | --- | --- | --- |
+| Source | Stop **SplitJson**, Run Once on **InvokeHTTP**, then start SplitJson | Response queue shows 1 FlowFile; a file appears in `captures/` | Queue, provenance, `captures/` folder |
+| Filter | Day file through **GetFile** on a clean cache | Counts match the table above | Canvas counts (In/Out over 5 min) and provenance |
+| Duplicate | Copy the day file into `quake-input/` a second time within two hours | `DetectDuplicate` sends 276 to `duplicate` (the explosion is dropped before it), 0 to `non-duplicate`; Kafka stays at 79 | Provenance DROP on DetectDuplicate, consumer count |
+| Kafka | Consumer from the beginning after the day file | Exactly 79 lines (`--max-messages 79` stops cleanly) | Terminal A |
+| File output | Open `output/events/quake-events-*.jsonl` | One JSON event per line, same lines as Kafka | Editor screenshot |
+| End-to-end | Day file, fresh topic and checkpoint | Sum of `earths` = 79, sum of `alerts` = 24 | Spark console |
+| Back-pressure | Set the object threshold of **Build Event JSON → PublishKafka_2_6** to **5**. Stop **PublishKafka_2_6**, copy the day file into `quake-input/`. Then set the threshold back to 10000 and start PublishKafka (NiFi refuses the change while PublishKafka is running) | Queue reaches the threshold (it can pass 5 by one batch) and turns red; queues before **Build Event JSON** fill up; after the start, every queue drains and Kafka gets 79 | Red queue, then empty queues |
+| USGS down | Stop **InvokeHTTP**, copy a saved file (from `data/` or `captures/`) into `quake-input/` | Same downstream result as live, no internet needed | Canvas with InvokeHTTP stopped |
+| NiFi stopped | Stop NiFi (Ctrl+C in the `run-nifi.bat` window, or `bin/nifi.sh stop` on Linux) and check that `https://localhost:8443/nifi` no longer opens. On Windows do not only end the NiFi process: the `run-nifi.bat` window starts it again. Spark keeps running. Send `kafka-direct-event.jsonl` with the watcher | Spark prints a new `alerts` = 1 row for the current window while NiFi is down | NiFi stopped page, watcher output, Spark |
+| Restart | Stop Spark (Ctrl+C) and NiFi. Send one manual Kafka event while both are down. Start Spark with the same `--checkpoint`, then NiFi | Spark does not reprint old batches; the first new batch contains only the event sent while it was down. After the NiFi restart the cache is empty, so a file replayed then is published again | Spark batch numbers before and after, the checkpoint folder |
+
+Run the day file before any manual or live event. Those carry the current time and move Spark's 30-minute watermark forward, so Spark then ignores the older day-file events as late; Kafka and the events file still receive them.
+
+Restart explanation: Spark stores Kafka offsets and window state in `checkpoints/quake-events`, so it resumes where it stopped. NiFi's duplicate cache lives in memory in `DistributedMapCacheServer`; after a NiFi restart, events the feed still repeats pass again and Kafka gets duplicates. The pipeline is at-least-once with de-duplication by id, not exactly-once. Spark's table does not count replayed day-file events again once newer events have moved the watermark past them.
 
 ## Suggested timing for the screen recording
 
 | Time | On screen | What to say |
 | --- | --- | --- |
-| 0:00–0:20 | Title slide and team | “Earthquake Alert Router processes the USGS earthquake feed and reports event counts and average depths by severity.” |
-| 0:20–0:55 | NiFi canvas and controller services | “NiFi splits the response into events, keeps earthquake records, drops repeated IDs, and routes by magnitude. The cache stores event IDs for duplicate detection.” |
-| 0:55–1:30 | GetFile, then the Kafka consumer | “I’m replaying a saved USGS response through GetFile. Each Kafka message carries one original event, keyed by event ID.” |
-| 1:30–2:30 | Spark output | “Spark groups events into five-minute UTC windows. This sample has six low and one medium event. The output also shows average depth for each window and class.” |
-| 2:30–3:00 | Evidence index or existing live capture | “The same downstream path can run with the live USGS source. The hand-in includes evidence for the live source, filtering, the cache, Kafka, and Spark.” |
+| 0:00–0:20 | Title slide and team | "Earthquake Alert Router routes USGS earthquakes into ALERT and NORMAL in real time." |
+| 0:20–1:00 | NiFi canvas and controller services | "NiFi splits the feed, keeps earthquakes, drops repeated IDs, drops events below 2.5, labels the rest and builds one JSON record." |
+| 1:00–1:45 | Day file through GetFile, counts, Kafka consumer, events file | "277 in, 79 kept: 24 ALERT and 55 NORMAL. The same 79 lines are in Kafka and in the file NiFi wrote." |
+| 1:45–2:30 | Spark output | "Spark counts events per magnitude class in 10-minute event-time windows with average depth. The earths column sums to 79." |
+| 2:30–3:15 | Manual input | "A valid manual event arrives as ALERT; a 1.8 and an explosion are dropped." |
+| 3:15–4:00 | Live source and a failure test | Show `captures/`, then the back-pressure or NiFi-stopped test. |
 
 Use the observed result from the recording. If you show an earlier screenshot, introduce it as an earlier run.
-
-## Expected results from saved source files
-
-| File | Records | LOW | MEDIUM | HIGH | Excluded |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `usgs-all-hour.geojson` | 7 | 6 | 1 | 0 | 0 |
-| `usgs-all-day.geojson` | 277 | 197 | 55 | 24 | 1 explosion |
-
-For the hour replay, the 16:45–16:50 UTC window has one LOW event at 3.0 km and one MEDIUM event at 10.0 km. The 17:15–17:20 UTC window has one LOW event at 13.08 km. These values come from the saved records. Spark update mode may print a window more than once as the count changes. Compare the last value for each window and class.
-
-The day sample covers all three magnitude routes and the non-earthquake filter. For this test in NiFi, change the GetFile filename filter and inspect NiFi route and drop counts. A Spark replay of the larger sample can lose older windows if later event times advance the watermark first.
-
-## Additional tests
-
-| Test | Procedure | Evidence |
-| --- | --- | --- |
-| Live source | Run **InvokeHTTP** once with **SplitJson** paused, then resume SplitJson. Keep **GetFile** stopped for this test. | Source URL plus the Response queue or provenance |
-| Filter | Use the day sample in an isolated flow with a fresh cache. Inspect matching routes and the non-earthquake drop. | Kept/dropped counts and the magnitude routes |
-| Deduplication | Copy the hour sample into the demo inbox again and run **GetFile** once more with the same demo cache. Check NiFi provenance and Kafka. | Duplicate drops and no new records from the second copy |
-| Restart | Stop Spark gracefully, then restart with the same topic and checkpoint. Restart NiFi if recording the joint recovery test. | Same checkpoint path, prior offsets, and new work after restart |
-| Back-pressure | In the demo group, set the queue from **Filter Earthquakes** to **DetectDuplicate** to one object, pause DetectDuplicate, and feed the sample. Resume the processor and restore the original threshold. | Full queue, then the queue draining |
-| Direct Kafka replay | Pause NiFi input and pipe the saved sample into a separate Kafka topic. Point Spark at that topic with a new checkpoint. | Kafka producer command and Spark result |
-
-The submission includes an index of the existing test captures.
-
-## Optional direct Kafka replay with real USGS data
-
-From the clone root in Linux or Ubuntu/WSL, with `KAFKA_HOME` set, run the following commands. In the Spark command above, use `--topic quake-direct-demo --checkpoint checkpoints/quake-direct-demo`. For a fresh replay, use a new topic and checkpoint.
-
-```bash
-"$KAFKA_HOME/bin/kafka-topics.sh" --create --if-not-exists --topic quake-direct-demo \
-  --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
-
-set -o pipefail
-python3 spark/replay_feed.py data/usgs-all-hour.geojson |
-  "$KAFKA_HOME/bin/kafka-console-producer.sh" --bootstrap-server localhost:9092 --topic quake-direct-demo
-```
